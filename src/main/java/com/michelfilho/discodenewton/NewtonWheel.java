@@ -1,8 +1,13 @@
 package com.michelfilho.discodenewton;
 
+import javafx.animation.FadeTransition;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
+import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -15,11 +20,13 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.*;
 import javafx.scene.transform.Rotate;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 import org.w3c.dom.css.Rect;
 
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Stack;
 
 import static javafx.application.Application.launch;
 
@@ -30,7 +37,7 @@ public class NewtonWheel extends Application {
     private List<ColorRectangle> analog;
     private List<ColorRectangle> triadic;
 
-    private List<Group> auxArrows = new ArrayList<>();
+    private Group auxArrows;
 
     private Rotate arrowRotation;
     private ColorAdapter currentColor;
@@ -65,21 +72,11 @@ public class NewtonWheel extends Application {
         l1.setStrokeWidth(strokeWidth);
         l2.setStrokeWidth(strokeWidth);
         l3.setStrokeWidth(strokeWidth);
-        Group arrow = new Group(l1, l2, l3);
-        arrow.setLayoutX(250);
-        arrow.setLayoutY(250);
-        return arrow;
-    }
-
-    private void toggleAuxArrows() {
-        for(Group i : auxArrows) {
-            i.setOpacity(i.getOpacity() > 0.5 ? 0 : 1);
-        }
+        return new Group(l1, l2, l3);
     }
 
     private Pane newtonWheel() {
-        Canvas canvas = new Canvas(500, 500);
-        GraphicsContext gc = canvas.getGraphicsContext2D();
+        Group wheel = new Group();
 
         Group mainArrow = createArrow(5);
         List<Group> triadic = List.of(
@@ -100,34 +97,38 @@ public class NewtonWheel extends Application {
         analogColors.get(0).getTransforms().addAll(arrowRotation, new Rotate(30));
         analogColors.get(1).getTransforms().addAll(arrowRotation, new Rotate(330));
 
-        this.auxArrows.add(complementaryColor);
-        this.auxArrows.addAll(triadic);
-        this.auxArrows.addAll(analogColors);
-
-        Group arrows = new Group(
-                mainArrow,
+        this.auxArrows = new Group(
+                complementaryColor,
                 triadic.get(0),
                 triadic.get(1),
-                complementaryColor,
                 analogColors.get(0),
                 analogColors.get(1)
         );
 
-        for (int i = 0; i < 360; i++) {
-            gc.setStroke(Color.hsb(i, 1.0, 1.0));
-            gc.setLineWidth(2);
+        auxArrows.setOpacity(0);
 
+        Group arrows = new Group(
+                mainArrow,
+                this.auxArrows
+        );
+
+        for (double i = 0; i < 360; i += 0.25) {
             double angle = Math.toRadians(i);
 
-            gc.strokeLine(
-                    250,
-                    250,
-                    250 + 150 * Math.cos(angle),
-                    250 + 150 * Math.sin(angle)
+            Line line = new Line(
+                    0, 0,
+                    150 * Math.cos(angle),
+                    150 * Math.sin(angle)
             );
+
+            line.setStroke(Color.hsb(i, 1, 1));
+
+            wheel.getChildren().add(line);
         }
 
-        return new Pane(canvas, arrows);
+        Group newtonWheel = new Group(wheel, arrows);
+
+        return new StackPane(newtonWheel);
     }
 
     @Override
@@ -141,8 +142,12 @@ public class NewtonWheel extends Application {
                 triadic.getFirst(),
                 triadic.get(1)
         );
+        rectangles.alignmentProperty().set(Pos.CENTER);
 
         TextField hexField = new TextField();
+        hexField.setAlignment(Pos.CENTER);
+        hexField.setMaxSize(100, 20);
+        hexField.setText("#");
 
         Button btnReady = new Button("Pronto!");
         Button btnToggle = new Button("Alternar setas");
@@ -150,16 +155,48 @@ public class NewtonWheel extends Application {
         btnReady.setOnAction(new EventHandler<ActionEvent>() {
             @Override
             public void handle(ActionEvent actionEvent) {
+                if(hexField.getText().isBlank() ||
+                        !hexField.getText().matches("^#[0-9A-F]{6}$") ||
+                        hexField.getText().equals("#000000") ||
+                        hexField.getText().equals("#FFFFFF")) {
+                    hexField.setText("#");
+                    return;
+                }
+
                 currentColor = ColorAdapter.valueOf(hexField.getText());
-                arrowRotation.setAngle(currentColor.getColor().getHue());
+
+                double targetAngle = currentColor.getColor().getHue();
+
+                KeyValue keyValue = new KeyValue(arrowRotation.angleProperty(), targetAngle);
+
+                KeyFrame keyFrame = new KeyFrame(Duration.seconds(0.5), keyValue);
+
+                Timeline timeline = new Timeline(keyFrame);
+                timeline.play();
+
                 updateColorRectangles();
             }
         });
 
-        btnToggle.setOnAction(actionEvent -> toggleAuxArrows());
+        btnToggle.setOnAction(actionEvent -> {
+            double targetOpacity = auxArrows.getOpacity() > 0.5 ? 0.0 : 1.0;
 
-        VBox root = new VBox();
-        root.getChildren().addAll(rectangles, newtonWheel(), hexField, btnReady, btnToggle);
+            FadeTransition fade = new FadeTransition(Duration.seconds(0.5), auxArrows);
+            fade.setToValue(targetOpacity);
+            fade.play();
+        });
+
+        HBox btns = new HBox(btnReady, btnToggle);
+        btns.setSpacing(50);
+        btns.setAlignment(Pos.CENTER);
+        VBox controls = new VBox(hexField, btns);
+        controls.setAlignment(Pos.CENTER);
+
+        BorderPane root = new BorderPane();
+        root.setCenter(newtonWheel());
+        root.setTop(rectangles);
+        root.setBottom(controls);
+        BorderPane.setAlignment(controls, Pos.CENTER);
 
         Scene scene = new Scene(root, 600, 600);
 
