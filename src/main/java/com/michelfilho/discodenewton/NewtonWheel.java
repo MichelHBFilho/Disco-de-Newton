@@ -7,6 +7,7 @@ import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.Node;
@@ -14,6 +15,8 @@ import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
@@ -38,6 +41,7 @@ public class NewtonWheel extends Application {
     private List<ColorRectangle> triadic;
 
     private Group auxArrows;
+    private Group wheel;
 
     private Rotate arrowRotation;
     private ColorAdapter currentColor;
@@ -75,9 +79,7 @@ public class NewtonWheel extends Application {
         return new Group(l1, l2, l3);
     }
 
-    private Pane newtonWheel() {
-        Group wheel = new Group();
-
+    private Group getArrows() {
         Group mainArrow = createArrow(5);
         List<Group> triadic = List.of(
                 createArrow(2.5),
@@ -107,10 +109,14 @@ public class NewtonWheel extends Application {
 
         auxArrows.setOpacity(0);
 
-        Group arrows = new Group(
+        return new Group(
                 mainArrow,
                 this.auxArrows
         );
+    }
+
+    private Pane newtonWheel() {
+        wheel = new Group();
 
         for (double i = 0; i < 360; i += 0.25) {
             double angle = Math.toRadians(i);
@@ -126,9 +132,40 @@ public class NewtonWheel extends Application {
             wheel.getChildren().add(line);
         }
 
-        Group newtonWheel = new Group(wheel, arrows);
+        wheel.setOnMouseClicked(mouseEvent -> {
+            double finalAngle =
+                    Math.atan2(mouseEvent.getY(), mouseEvent.getX())
+                            * (180 / Math.PI);
+            animateArrowRotate(finalAngle);
+
+            currentColor = new ColorAdapter(Color.hsb(finalAngle, currentColor.getColor().getSaturation(), currentColor.getColor().getBrightness()));
+
+            updateColorRectangles();
+
+        });
+
+        Group newtonWheel = new Group(wheel, getArrows());
 
         return new StackPane(newtonWheel);
+    }
+
+    private void updateSaturationBrightness() {
+        double targetSaturation = currentColor.getColor().getSaturation();
+        double targetBrightness = currentColor.getColor().getBrightness();
+
+        wheel.getChildren().forEach(node -> {
+
+            if(node instanceof Line line) {
+                Color targetColor = Color.hsb(((Color)line.getStroke()).getHue(), targetSaturation, targetBrightness);
+
+                KeyValue keyValue = new KeyValue(line.strokeProperty(), targetColor);
+
+                KeyFrame keyFrame = new KeyFrame(Duration.seconds(0.5), keyValue);
+
+                Timeline timeline = new Timeline(keyFrame);
+                timeline.play();
+            }
+        });
     }
 
     @Override
@@ -144,38 +181,89 @@ public class NewtonWheel extends Application {
         );
         rectangles.alignmentProperty().set(Pos.CENTER);
 
+        VBox controls = getControls();
+
+        BorderPane root = new BorderPane();
+        root.setCenter(newtonWheel());
+        root.setTop(rectangles);
+        root.setBottom(controls);
+        BorderPane.setAlignment(controls, Pos.CENTER);
+
+        root.setPadding(new Insets(15));
+
+        Scene scene = new Scene(root, 650, 650);
+
+        stage.setScene(scene);
+        stage.setTitle("Roda de Newton");
+        stage.show();
+
+        System.out.println(Color.valueOf("#440000").getBrightness());
+    }
+
+    private VBox getControls() {
         TextField hexField = new TextField();
         hexField.setAlignment(Pos.CENTER);
         hexField.setMaxSize(100, 20);
         hexField.setText("#");
 
+        Label labelSliderSaturation = new Label("Saturação");
+        Slider sliderSaturation = new Slider(0.25, 1, 1);
+
+        sliderSaturation.valueProperty().addListener(value -> {
+            Color now = this.currentColor.getColor();
+            this.currentColor.setColor(Color.hsb(
+                    now.getHue(),
+                    sliderSaturation.getValue(),
+                    now.getBrightness()
+            ));
+            updateColorRectangles();
+            updateSaturationBrightness();
+        });
+
+        VBox saturation = new VBox(labelSliderSaturation, sliderSaturation);
+
+        Label labelSliderBrightness = new Label("Brilho");
+        Slider sliderBrightness = new Slider(0.25, 1, 1);
+
+        sliderBrightness.valueProperty().addListener(value -> {
+            Color now = this.currentColor.getColor();
+            this.currentColor.setColor(Color.hsb(
+                    now.getHue(),
+                    now.getSaturation(),
+                    sliderBrightness.getValue()
+            ));
+            updateColorRectangles();
+            updateSaturationBrightness();
+        });
+
+        VBox brightness = new VBox(labelSliderBrightness, sliderBrightness);
+
+        saturation.setMaxSize(300, 300);
+        brightness.setMaxSize(300, 300);
+
         Button btnReady = new Button("Pronto!");
         Button btnToggle = new Button("Alternar setas");
 
-        btnReady.setOnAction(new EventHandler<ActionEvent>() {
-            @Override
-            public void handle(ActionEvent actionEvent) {
-                if(hexField.getText().isBlank() ||
-                        !hexField.getText().matches("^#[0-9A-F]{6}$") ||
-                        hexField.getText().equals("#000000") ||
-                        hexField.getText().equals("#FFFFFF")) {
-                    hexField.setText("#");
-                    return;
-                }
-
-                currentColor = ColorAdapter.valueOf(hexField.getText());
-
-                double targetAngle = currentColor.getColor().getHue();
-
-                KeyValue keyValue = new KeyValue(arrowRotation.angleProperty(), targetAngle);
-
-                KeyFrame keyFrame = new KeyFrame(Duration.seconds(0.5), keyValue);
-
-                Timeline timeline = new Timeline(keyFrame);
-                timeline.play();
-
-                updateColorRectangles();
+        btnReady.setOnAction(actionEvent -> {
+            if(hexField.getText().isBlank() ||
+                    !hexField.getText().matches("^#[0-9A-Fa-f]{6}$") ||
+                    ColorAdapter.valueOf(hexField.getText()).getColor().getSaturation() <= 0.25 ||
+                    ColorAdapter.valueOf(hexField.getText()).getColor().getBrightness() <= 0.25) {
+                hexField.setText("#");
+                return;
             }
+
+            currentColor = ColorAdapter.valueOf(hexField.getText());
+
+            sliderSaturation.setValue(currentColor.getColor().getSaturation());
+            sliderBrightness.setValue(currentColor.getColor().getBrightness());
+
+            double targetAngle = currentColor.getColor().getHue();
+
+            animateArrowRotate(targetAngle);
+
+            updateColorRectangles();
+            updateSaturationBrightness();
         });
 
         btnToggle.setOnAction(actionEvent -> {
@@ -189,20 +277,22 @@ public class NewtonWheel extends Application {
         HBox btns = new HBox(btnReady, btnToggle);
         btns.setSpacing(50);
         btns.setAlignment(Pos.CENTER);
-        VBox controls = new VBox(hexField, btns);
+
+
+
+        VBox controls = new VBox(saturation, brightness, hexField, btns);
         controls.setAlignment(Pos.CENTER);
+        controls.setSpacing(10);
+        return controls;
+    }
 
-        BorderPane root = new BorderPane();
-        root.setCenter(newtonWheel());
-        root.setTop(rectangles);
-        root.setBottom(controls);
-        BorderPane.setAlignment(controls, Pos.CENTER);
+    private void animateArrowRotate(double targetAngle) {
+        KeyValue keyValue = new KeyValue(arrowRotation.angleProperty(), targetAngle);
 
-        Scene scene = new Scene(root, 600, 600);
+        KeyFrame keyFrame = new KeyFrame(Duration.seconds(0.5), keyValue);
 
-        stage.setScene(scene);
-        stage.setTitle("Roda de Newton");
-        stage.show();
+        Timeline timeline = new Timeline(keyFrame);
+        timeline.play();
     }
 
     public static void main(String[] args) {
