@@ -19,6 +19,10 @@ public class ColorAdapter {
         return new ColorAdapter(Color.valueOf(string));
     }
 
+    public static ColorAdapter of(Color color) {
+        return new ColorAdapter(color);
+    }
+
     public Color getComplementaryColor() {
         return complementaryColor;
     }
