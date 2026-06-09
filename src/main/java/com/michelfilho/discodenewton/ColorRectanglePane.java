@@ -1,6 +1,7 @@
 package com.michelfilho.discodenewton;
 
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.layout.HBox;
 
 import java.util.List;
@@ -38,17 +39,26 @@ public class ColorRectanglePane extends HBox {
                 triadic.getFirst(),
                 triadic.get(1)
         );
+
+        for(Node i : this.getChildren()) {
+            if(i instanceof ColorRectangle rect) {
+                rect.setOnMouseClicked((_) -> {
+                    colorProperty.setCurrentColor(ColorAdapter.of(rect.getColor()));
+                });
+            }
+        }
+
         this.alignmentProperty().set(Pos.CENTER);
 
     }
 
     private void updateColorRectangles(ColorAdapter newColor) {
-        colorRectangle.updateColor(newColor.getColor());
-        complementaryRectangle.updateColor(newColor.getComplementaryColor());
-        analog.get(0).updateColor(newColor.getAnalogColors().get(0));
-        analog.get(1).updateColor(newColor.getAnalogColors().get(1));
-        triadic.get(0).updateColor(newColor.getTriadicColors().get(0));
-        triadic.get(1).updateColor(newColor.getTriadicColors().get(1));
+        colorRectangle.setColor(newColor.getColor());
+        complementaryRectangle.setColor(newColor.getComplementaryColor());
+        analog.get(0).setColor(newColor.getAnalogColors().get(0));
+        analog.get(1).setColor(newColor.getAnalogColors().get(1));
+        triadic.get(0).setColor(newColor.getTriadicColors().get(0));
+        triadic.get(1).setColor(newColor.getTriadicColors().get(1));
     }
 
 }
